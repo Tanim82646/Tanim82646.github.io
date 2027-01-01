@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.tanim82646.twa",
+    "sha256_cert_fingerprints": ["EB:7A:42:73:5D:6C:4E:FC:CF:FB:A2:DD:AF:23:44:D5:3D:F1:B2:DA:67:23:F5:D2:47:80:51:2E:70:5E:E2:C0"]
+  }
+}]
