@@ -1,0 +1,133 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>বন্ধুমহল একতা সংঘ</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#14254d;--green:#2f6120;--sun:#f5b400;--bg:#f3f6f1;--card:#fff;--red:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--navy);font:16px/1.6 'Hind Siliguri',sans-serif}
+header{background:var(--navy);color:#fff;display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:4px solid var(--sun)}
+header img{width:48px;height:48px;border-radius:50%}header b{flex:1}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border-radius:10px;padding:12px;margin-bottom:12px}h3{margin:0 0 8px;color:var(--green)}
+.k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.k b{display:block;font-size:1.3rem}
+.r{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #dde5d8;align-items:center;flex-wrap:wrap}
+.due{color:var(--red)}.ok{color:var(--green)}
+button,input,select,textarea{font:inherit;border-radius:7px;border:1px solid #bbc5b5;padding:7px 11px}
+button{background:var(--green);color:#fff;border:0;cursor:pointer}button.s{background:var(--navy);font-size:.85rem;padding:3px 9px}
+input,select,textarea{width:100%;margin:4px 0;background:#fff}dialog{border:0;border-radius:12px;width:min(92vw,400px)}
+footer{text-align:center;font-size:.75rem;opacity:.7;padding:14px}
+@media print{header,footer,button,select,section:not(.pr){display:none!important}}
+</style></head><body>
+<header><img src="icon.png" alt="লোগো"><b>বন্ধুমহল একতা সংঘ</b><span id="out"></span></header>
+<main id="app">লোড হচ্ছে…</main><footer>Developed by Md Tanim Hossen Tonmoy</footer><dialog id="dlg"></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script src="config.js"></script>
+<script>
+if(!firebaseConfig.apiKey){document.getElementById('app').textContent='config.js-এ Firebase config বসান';throw 0}
+firebase.initializeApp(firebaseConfig);
+let unsubs=[],ready=false;
+const fa=firebase.auth(),db=firebase.firestore(),C=n=>db.collection(n),inc=firebase.firestore.FieldValue.increment,FEE=100,$=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tk=n=>'৳'+Number(n).toLocaleString('bn-BD');
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka'}).format(new Date());
+const months=s=>{if(!s)return 0;const[a,b]=s.split('-'),[c,d]=today().split('-');return Math.max(0,(c-a)*12+(d-b)+1)};
+const due=m=>months(m.start_month)*FEE-m.paid;
+const status=m=>{const d=due(m);return d>0?`<span class="due">বকেয়া ${tk(d)} (${Math.ceil(d/FEE).toLocaleString('bn-BD')} মাস)</span>`:`<span class="ok">পরিশোধ${d<0?' · অগ্রিম '+tk(-d):''}</span>`};
+const sum=a=>a.reduce((t,x)=>t+x.amount,0);
+let me,D={},acts=[],month=today().slice(0,7);
+const btn=(label,fn,c='s')=>`<button class="${c}" onclick="acts[${acts.push(fn)-1}]()">${label}</button>`;
+const fail=e=>{alert('হয়নি: '+(e.code==='permission-denied'?'অনুমতি নেই (ট্রানজ্যাকশন আইডি আগে ব্যবহার হয়ে থাকতে পারে)':e.message));throw e};
+const run=p=>p.catch(fail);
+const sendReset=e=>run(fa.sendPasswordResetEmail(e.trim())).then(()=>alert('ইমেইলে রিসেট লিংক পাঠানো হয়েছে (Spam ফোল্ডারও দেখুন)'));
+function form(title,fields,save){
+ const d=$('#dlg');
+ d.innerHTML=`<form><h3>${title}</h3>${fields.map(([n,l,t='text',v=''])=>`<label>${l}${Array.isArray(t)?`<select name="${n}">${t.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`:`<input name="${n}" type="${t}" value="${esc(v)}" ${n==='trx'?'':'required'}>`}</label>`).join('')}<button>সেভ করুন</button> <button type="button" class="s">বাতিল</button></form>`;
+ d.querySelector('.s').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await save(Object.fromEntries(new FormData(e.target)));d.close()}finally{b.disabled=false}};
+ d.onclose=()=>ready&&render();
+ d.showModal();
+}
+function auth(signup){
+ acts=[];$('#out').innerHTML='';
+ $('#app').innerHTML=`<section><h3>${signup?'নতুন একাউন্ট':'লগইন'}</h3><form id="f">${signup?'<input name="name" placeholder="পুরো নাম" required><input name="phone" placeholder="মোবাইল নম্বর" required>':''}<input name="email" type="email" placeholder="ইমেইল" required><input name="password" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)" minlength="8" required><button>${signup?'একাউন্ট খুলুন':'লগইন'}</button></form><p>${btn(signup?'লগইনে ফিরুন':'নতুন একাউন্ট খুলুন',()=>auth(!signup))}</p>${btn('পাসওয়ার্ড ভুলে গেছেন?',()=>{const e=prompt('আপনার ইমেইল');if(e)sendReset(e)})}</section>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();const{email,password,...data}=Object.fromEntries(new FormData(e.target));
+  if(signup){const{user}=await run(fa.createUserWithEmailAndPassword(email,password));await run(newUser(user,data))}else await run(fa.signInWithEmailAndPassword(email,password));load()};
+}
+const newUser=(u,d={})=>C('users').doc(u.uid).set({email:u.email,name:d.name||u.email,phone:d.phone||'',role:'member',status:'pending',start_month:null});
+const stop=()=>{unsubs.forEach(f=>f());unsubs=[];ready=false};
+async function load(){
+ stop();
+ const u=await new Promise(r=>{const un=fa.onAuthStateChanged(x=>{un();r(x)})});if(!u)return auth();
+ const ref=C('users').doc(u.uid);let s=await run(ref.get());
+ if(!s.exists){await run(newUser(u));s=await run(ref.get())}
+ me={id:u.uid,...s.data()};
+ if(me.status!=='approved'){acts=[];$('#app').innerHTML=`<section>${me.status==='pending'?'আপনার একাউন্ট অ্যাডমিনের অনুমোদনের অপেক্ষায় আছে।':'আপনার একাউন্ট বন্ধ আছে। অ্যাডমিনের সাথে যোগাযোগ করুন।'} ${btn('আবার দেখুন',load)} ${btn('লগআউট',logout)}</section>`;return}
+listen();
+}
+function listen(){
+ const A=me.role==='admin',got=new Set();
+ const q={members:C('summary'),fund:C('meta').doc('fund'),pays:A?C('payments'):C('payments').where('member','==',me.id),exps:C('expenses'),notes:C('notices')};
+ if(A)q.profiles=C('users');
+ D={profiles:[]};
+ const az=(a,b)=>a.name.localeCompare(b.name),nd=(a,b)=>b.date.localeCompare(a.date),by={members:az,profiles:az,pays:nd,exps:nd,notes:(a,b)=>b.at-a.at},keys=Object.keys(q);
+ keys.forEach(k=>unsubs.push(q[k].onSnapshot(s=>{
+  D[k]=k==='fund'?{in:0,out:0,...s.data()}:s.docs.map(d=>({id:d.id,...d.data()})).sort(by[k]);
+  got.add(k);if(got.size<keys.length)return;
+  ready=true;if(!$('#dlg').open)render();
+ },fail)));
+}
+const logout=async()=>{stop();await fa.signOut();auth()};
+const S=id=>C('summary').doc(id),F=()=>C('meta').doc('fund');
+const money=v=>{const n=Math.floor(+v);if(!(n>0))fail(new Error('টাকার পরিমাণ ঠিক নয়'));return n};
+function pay(m,v){
+ const amount=money(v.amount),trx=v.trx.trim().toUpperCase(),b=db.batch(),p=C('payments').doc();
+ b.set(p,{member:m.id,amount,date:v.date,method:v.method,trx:trx||null,void:false});
+ if(trx)b.set(C('trx').doc(encodeURIComponent(trx)),{payment:p.id});
+ b.update(S(m.id),{paid:inc(amount)});b.set(F(),{in:inc(amount)},{merge:true});
+ return run(b.commit());
+}
+function cancel(p){
+ const b=db.batch();b.update(C('payments').doc(p.id),{void:true});
+ if(D.members.some(m=>m.id===p.member))b.update(S(p.member),{paid:inc(-p.amount)});
+ b.set(F(),{in:inc(-p.amount)},{merge:true});return run(b.commit());
+}
+function spend(v){
+ const amount=money(v.amount),b=db.batch();b.set(C('expenses').doc(),{note:v.note,date:v.date,amount});
+ b.set(F(),{out:inc(amount)},{merge:true});return run(b.commit());
+}
+function saveUser(p,v){
+ const u={...p,...v},b=db.batch();b.update(C('users').doc(p.id),v);
+ if(u.status==='approved'&&u.start_month)b.set(S(p.id),{name:u.name,start_month:u.start_month,paid:sum(D.pays.filter(x=>!x.void&&x.member===p.id))});
+ else b.delete(S(p.id));
+ return run(b.commit());
+}
+const nameOf=id=>D.members.find(m=>m.id===id)?.name||D.profiles.find(p=>p.id===id)?.name||'';
+const addPay=m=>form('চাঁদা জমা: '+esc(m.name),[['amount','টাকা','number',FEE],['date','তারিখ','date',today()],['method','মাধ্যম',['হাতে নগদ','বিকাশ','নগদ (Nagad)']],['trx','ট্রানজ্যাকশন আইডি (বিকাশ/নগদ)']],v=>pay(m,v));
+const edit=p=>form('সদস্যের তথ্য',[['name','নাম','text',p.name],['phone','মোবাইল','text',p.phone],['start_month','চাঁদা শুরুর মাস','month',p.start_month||month],['status','অবস্থা',['approved','blocked'],p.status],['role','ভূমিকা',['member','admin'],p.role]],v=>saveUser(p,v));
+const reset=p=>{if(confirm(p.email+' ঠিকানায় পাসওয়ার্ড রিসেট লিংক পাঠাবেন?'))sendReset(p.email)};
+function receipt(p){
+ const t=`বন্ধুমহল একতা সংঘ\nরসিদ #${p.id.slice(0,6).toUpperCase()}\nনাম: ${nameOf(p.member)}\nটাকা: ${tk(p.amount)}\nতারিখ: ${p.date}\nমাধ্যম: ${p.method}${p.trx?'\nTrx: '+p.trx:''}`;
+ if(navigator.share)navigator.share({text:t}).catch(()=>{});else alert(t);
+}
+function render(){
+ acts=[];const A=me.role==='admin',{members,fund,pays,exps,notes,profiles}=D;
+ const live=pays.filter(p=>!p.void),mine=A?live:live.filter(p=>p.member===me.id),self=members.find(m=>m.id===me.id);
+ const box=(t,h,c='')=>`<section class="${c}"><h3>${t}</h3>${h||'<small>এখনও কিছু নেই</small>'}</section>`;
+ const kpi=a=>`<div class="k">${a.map(([l,v])=>`<div>${l}<b>${tk(v)}</b></div>`).join('')}</div>`;
+ $('#out').innerHTML=btn('পাসওয়ার্ড',()=>reset(me))+' '+btn('লগআউট',logout);
+ let h=box(A?'আজকের অবস্থা':esc(me.name),kpi([['আজ',sum(mine.filter(p=>p.date===today()))],['এই মাস',sum(mine.filter(p=>p.date.startsWith(today().slice(0,7))))],['সর্বমোট',sum(mine)]])+(!A&&self?status(self):''));
+ h+=box('সংগঠনের ফান্ড',kpi([['আয়',fund.in],['ব্যয়',fund.out],['হাতে আছে',fund.in-fund.out]]));
+ h+=box('নোটিশ'+(A?' '+btn('+ নোটিশ',()=>form('নোটিশ',[['body','লেখা']],v=>run(C('notices').add({...v,at:Date.now()})))):''),notes.map(n=>`<div class="r"><span>${esc(n.body)}</span>${A?btn('মুছুন',async()=>{if(confirm('মুছবেন?')){await run(C('notices').doc(n.id).delete())}}):''}</div>`).join(''));
+ if(A)h+=box('অনুমোদনের অপেক্ষায়',profiles.filter(p=>p.status==='pending').map(p=>`<div class="r"><span>${esc(p.name)}<br><small>${esc(p.phone)} · ${esc(p.email)}</small></span><span>${btn('অনুমোদন',async()=>{await saveUser(p,{status:'approved',start_month:today().slice(0,7)})})} ${btn('বাতিল',async()=>{await saveUser(p,{status:'blocked'})})}</span></div>`).join(''));
+ h+=box(`সদস্য (মোট বকেয়া ${tk(members.reduce((t,m)=>t+Math.max(0,due(m)),0))})`,members.filter(m=>m.start_month).map(m=>{const p=profiles.find(x=>x.id===m.id);return`<div class="r"><span><b>${esc(m.name)}</b><br><small>${status(m)} · জমা ${tk(m.paid)}</small></span>${A&&p?`<span>${btn('+ চাঁদা',()=>addPay(m))} ${btn('তথ্য',()=>edit(p))} ${btn('রিসেট',()=>reset(p))}</span>`:''}</div>`}).join(''));
+ if(A)h+=box('বন্ধ একাউন্ট',profiles.filter(p=>p.status==='blocked').map(p=>`<div class="r">${esc(p.name)} ${btn('তথ্য',()=>edit(p))}</div>`).join(''));
+ const mp=live.filter(p=>p.date.startsWith(month)),me_=exps.filter(e=>e.date.startsWith(month));
+ h+=box(`মাসিক রিপোর্ট ও রসিদ: ${month}`,`<input type="month" value="${month}" onchange="month=this.value||month;render()"><p>চাঁদা ${tk(sum(mp))} · ব্যয় ${tk(sum(me_))}</p>`+pays.filter(p=>p.date.startsWith(month)).map(p=>`<div class="r"><span>${esc(nameOf(p.member))} ${tk(p.amount)}<br><small>${p.date} · ${esc(p.method)}${p.void?' · বাতিল':''}</small></span>${p.void?'':`<span>${btn('রসিদ',()=>receipt(p))} ${A?btn('বাতিল',async()=>{if(confirm('এই জমা বাতিল করবেন?')){await cancel(p)}}):''}</span>`}</div>`).join('')+me_.map(e=>`<div class="r"><span>ব্যয়: ${esc(e.note)}</span><span class="due">${tk(e.amount)}</span></div>`).join('')+btn('প্রিন্ট / PDF',()=>print()),'pr');
+ if(A)h+=btn('+ ব্যয় যোগ করুন',()=>form('ব্যয়',[['note','কারণ'],['amount','টাকা','number'],['date','তারিখ','date',today()]],spend),'');
+ $('#app').innerHTML=h;
+}
+load();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
